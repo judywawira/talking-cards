@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Toddler Talking Flashcards Pro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&display=swap');
+        
+        :root {
+            --primary: #3b82f6;
+            --secondary: #f43f5e;
+            --accent: #fbbf24;
+            --success: #10b981;
+        }
+
+        body {
+            font-family: 'Fredoka', sans-serif;
+            background: linear-gradient(135deg, #e0f2fe 0%, #f0f9ff 100%);
+            user-select: none;
+            touch-action: manipulation;
+            overflow: hidden;
+        }
+
+        /* Animated Background Shapes */
+        .bg-shape {
+            position: absolute;
+            z-index: -1;
+            filter: blur(40px);
+            opacity: 0.4;
+            animation: float 20s infinite alternate;
+        }
+
+        @keyframes float {
+            0% { transform: translate(0, 0) rotate(0deg); }
+            100% { transform: translate(100px, 50px) rotate(90deg); }
+        }
+
+        /* 3D Button Style */
+        .btn-3d {
+            position: relative;
+            transition: all 0.1s;
+            border-bottom-width: 4px;
+        }
+        .btn-3d:active {
+            transform: translateY(2px);
+            border-bottom-width: 0px;
+            margin-bottom: 4px;
+        }
+
+        /* Card Styling */
+        .flashcard-main {
+            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            perspective: 1000px;
+        }
+
+        .card-inner {
+            border-radius: 3rem;
+            background: white;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04), inset 0 -8px 0 rgba(0,0,0,0.05);
+        }
+
+        /* Category Scroll */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        .category-pill {
+            transition: all 0.3s;
+            border-bottom-width: 4px;
+            flex-shrink: 0;
+        }
+        .category-pill.active {
+            background-color: var(--primary);
+            color: white;
+            border-color: #1d4ed8;
+            transform: translateY(2px);
+            border-bottom-width: 0;
+        }
+
+        /* Recording Pulse */
+        .recording-pulse {
+            animation: record-pulse 1.5s infinite;
+        }
+        @keyframes record-pulse {
+            0% { box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.7); }
+            70% { box-shadow: 0 0 0 15px rgba(244, 63, 94, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(244, 63, 94, 0); }
+        }
+
+        /* Feedback Ring */
+        .tap-ring {
+            position: absolute;
+            border: 4px solid var(--primary);
+            border-radius: 50%;
+            pointer-events: none;
+            animation: ripple 0.6s ease-out forwards;
+        }
+        @keyframes ripple {
+            0% { transform: scale(0.5); opacity: 1; }
+            100% { transform: scale(2.5); opacity: 0; }
+        }
+    </style>
+</head>
+<body class="h-screen flex flex-col items-center p-4">
+
+    <!-- Decorative BG -->
+    <div class="bg-shape w-64 h-64 bg-blue-300 top-[-10%] left-[-10%] rounded-full"></div>
+    <div class="bg-shape w-96 h-96 bg-pink-200 bottom-[-10%] right-[-10%] rounded-full" style="animation-delay: -5s;"></div>
+    <div class="bg-shape w-48 h-48 bg-yellow-200 top-[40%] right-[10%] rounded-full" style="animation-delay: -10s;"></div>
+
+    <!-- Top Bar -->
+    <div class="w-full max-w-lg flex flex-col items-center gap-4 mb-4 z-10">
+        <h1 class="text-3xl md:text-4xl font-bold text-blue-600 tracking-tight flex items-center gap-2">
+            <span onclick="cycleCategory()" class="cursor-pointer hover:scale-125 transition-transform active:scale-95 inline-block drop-shadow-sm" title="Click to change category!">✨</span> Talking Cards
+        </h1>
+        
+        <div class="flex gap-2">
+            <button id="toggle-edit" onclick="toggleEditMode()" class="btn-3d bg-white text-blue-500 px-5 py-2 rounded-full font-bold shadow-md border-blue-100 hover:bg-blue-50 text-sm">
+                ⚙️ Creator Mode: OFF
+            </button>
+            <button onclick="resetToDefaults()" class="btn-3d bg-white text-gray-400 px-4 py-2 rounded-full text-xs font-bold border-gray-100">
+                Reset
+            </button>
+        </div>
+    </div>
+
+    <!-- Resilient Category List Container -->
+    <div class="w-full max-w-lg z-10 px-2 overflow-hidden mb-4">
+        <div id="category-list" class="flex flex-nowrap overflow-x-auto no-scrollbar gap-3 py-3 px-4 justify-start md:justify-center min-w-full">
+            <!-- Categories injected here -->
+        </div>
+    </div>
+
+    <!-- Flashcard Arena -->
+    <div class="flex-1 flex flex-col items-center justify-center w-full max-w-md relative z-10">
+        
+        <div id="card-outer" class="flashcard-main">
+            <div id="card-display" class="card-inner w-72 h-96 border-b-8 border-blue-200 flex flex-col items-center justify-center p-8 text-center relative overflow-hidden group">
+                
+                <div id="feedback-layer" class="absolute inset-0 pointer-events-none flex items-center justify-center"></div>
+
+                <!-- Media Content -->
+                <div id="media-container" class="w-full h-56 flex items-center justify-center mb-6 cursor-pointer" onclick="handleCardClick(event)">
+                    <div id="card-media" class="text-9xl transform group-hover:scale-110 transition-transform duration-300 drop-shadow-lg">🐶</div>
+                </div>
+
+                <!-- Card Label -->
+                <div class="w-full px-2">
+                    <input type="text" id="card-label" class="text-4xl font-bold text-gray-800 bg-transparent text-center border-none focus:ring-0 w-full placeholder-gray-300" value="Dog" readonly oninput="updateCardLabel(this.value)">
+                </div>
+
+                <!-- Creator Controls -->
+                <div id="edit-controls" class="hidden absolute inset-0 bg-white/90 backdrop-blur-md flex flex-col items-center justify-center gap-4 p-6">
+                    <h3 class="font-bold text-blue-600 mb-2 text-sm">Editing Card</h3>
+                    <div class="grid grid-cols-2 gap-3 w-full">
+                        <button onclick="triggerImageUpload()" class="btn-3d bg-blue-500 text-white p-3 rounded-2xl border-blue-700 font-bold flex flex-col items-center gap-1">
+                            <span class="text-xl">🖼️</span> <span class="text-[10px]">Photo</span>
+                        </button>
+                        <button id="record-btn" onclick="toggleRecording()" class="btn-3d bg-rose-500 text-white p-3 rounded-2xl border-rose-700 font-bold flex flex-col items-center gap-1">
+                            <span class="text-xl">🎤</span> <span class="text-[10px]">Voice</span>
+                        </button>
+                    </div>
+                    <button onclick="deleteCurrentCard()" class="text-rose-400 text-xs font-bold hover:underline mt-4">
+                        Delete this card
+                    </button>
+                    <button onclick="closeEditOverlay()" class="absolute top-4 right-4 text-gray-400 text-2xl">✕</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Navigation -->
+        <div class="flex items-center gap-8 mt-10">
+            <button onclick="prevCard()" class="btn-3d w-14 h-14 md:w-16 md:h-16 rounded-full bg-white text-blue-500 shadow-xl border-gray-100 flex items-center justify-center hover:scale-110">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="4" d="M15 19l-7-7 7-7" />
+                </svg>
+            </button>
+            
+            <button id="add-card-btn" onclick="addNewCard()" class="hidden btn-3d w-16 h-16 md:w-20 md:h-20 rounded-full bg-emerald-500 text-white shadow-2xl border-emerald-700 flex items-center justify-center text-4xl font-bold hover:scale-110">
+                +
+            </button>
+
+            <button onclick="nextCard()" class="btn-3d w-14 h-14 md:w-16 md:h-16 rounded-full bg-white text-blue-500 shadow-xl border-gray-100 flex items-center justify-center hover:scale-110">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="4" d="M9 5l7 7-7 7" />
+                </svg>
+            </button>
+        </div>
+    </div>
+
+    <input type="file" id="image-input" accept="image/*" class="hidden-input" onchange="processImage(this)">
+
+    <script>
+        let isEditMode = false;
+        let activeCategory = 'Animals';
+        let currentIndex = 0;
+        let isRecording = false;
+        let mediaRecorder;
+        let audioChunks = [];
+
+        const defaultData = {
+            "Animals": [
+                { label: "Dog", media: "🐶", type: "emoji", audio: null },
+                { label: "Cat", media: "🐱", type: "emoji", audio: null },
+                { label: "Lion", media: "🦁", type: "emoji", audio: null }
+            ],
+            "Colors": [
+                { label: "Red", media: "🔴", type: "emoji", audio: null },
+                { label: "Blue", media: "🔵", type: "emoji", audio: null },
+                { label: "Yellow", media: "🟡", type: "emoji", audio: null }
+            ],
+            "Numbers": [
+                { label: "One", media: "1️⃣", type: "emoji", audio: null },
+                { label: "Two", media: "2️⃣", type: "emoji", audio: null },
+                { label: "Three", media: "3️⃣", type: "emoji", audio: null }
+            ]
+        };
+
+        let appData = JSON.parse(localStorage.getItem('toddler_app_v2')) || defaultData;
+
+        function toggleEditMode() {
+            isEditMode = !isEditMode;
+            const btn = document.getElementById('toggle-edit');
+            const addBtn = document.getElementById('add-card-btn');
+            const labelInput = document.getElementById('card-label');
+
+            if (isEditMode) {
+                btn.innerText = "⚙️ Creator Mode: ON";
+                btn.classList.replace('text-blue-500', 'text-amber-600');
+                btn.classList.add('bg-amber-50');
+                addBtn.classList.remove('hidden');
+                labelInput.readOnly = false;
+            } else {
+                btn.innerText = "⚙️ Creator Mode: OFF";
+                btn.classList.remove('bg-amber-50');
+                btn.classList.replace('text-amber-600', 'text-blue-500');
+                addBtn.classList.add('hidden');
+                labelInput.readOnly = true;
+                closeEditOverlay();
+            }
+            renderCategoryList();
+        }
+
+        function closeEditOverlay() {
+            document.getElementById('edit-controls').classList.add('hidden');
+        }
+
+        function renderCategoryList() {
+            const container = document.getElementById('category-list');
+            container.innerHTML = '';
+            
+            Object.keys(appData).forEach(catName => {
+                const pill = document.createElement('button');
+                pill.className = `category-pill btn-3d whitespace-nowrap px-6 py-2 rounded-full font-bold text-sm border-gray-200 ${activeCategory === catName ? 'active' : 'bg-white text-gray-500'}`;
+                pill.innerText = catName;
+                pill.onclick = () => {
+                    activeCategory = catName;
+                    currentIndex = 0;
+                    renderCard();
+                    renderCategoryList();
+                };
+                container.appendChild(pill);
+            });
+
+            if (isEditMode) {
+                const addCatBtn = document.createElement('button');
+                addCatBtn.className = 'category-pill btn-3d whitespace-nowrap px-6 py-2 rounded-full font-bold text-sm bg-emerald-50 text-emerald-600 border-emerald-200';
+                addCatBtn.innerText = "+ New Topic";
+                addCatBtn.onclick = addNewCategory;
+                container.appendChild(addCatBtn);
+            }
+        }
+
+        function renderCard() {
+            const categoryCards = appData[activeCategory] || [];
+            const mediaDiv = document.getElementById('card-media');
+            const labelInput = document.getElementById('card-label');
+
+            if (categoryCards.length === 0) {
+                mediaDiv.innerText = "✨";
+                labelInput.value = "Tap + to add";
+                return;
+            }
+
+            const card = categoryCards[currentIndex];
+            labelInput.value = card.label;
+
+            if (card.type === 'emoji') {
+                mediaDiv.innerHTML = card.media;
+                mediaDiv.className = "text-9xl drop-shadow-lg";
+            } else {
+                mediaDiv.innerHTML = `<img src="${card.media}" class="max-h-full max-w-full rounded-3xl shadow-md object-contain">`;
+                mediaDiv.className = "w-full h-full flex items-center justify-center p-2";
+            }
+        }
+
+        function handleCardClick(e) {
+            if (isEditMode) {
+                document.getElementById('edit-controls').classList.remove('hidden');
+                return;
+            }
+
+            const categoryCards = appData[activeCategory];
+            if (!categoryCards || categoryCards.length === 0) return;
+
+            const ring = document.createElement('div');
+            ring.className = 'tap-ring';
+            ring.style.left = `${e.clientX - 50}px`;
+            ring.style.top = `${e.clientY - 50}px`;
+            document.body.appendChild(ring);
+            setTimeout(() => ring.remove(), 600);
+
+            const cardEl = document.getElementById('card-outer');
+            cardEl.style.transform = "scale(0.92) rotate(2deg)";
+            setTimeout(() => cardEl.style.transform = "scale(1) rotate(0deg)", 150);
+
+            playCardAudio(categoryCards[currentIndex]);
+        }
+
+        function playCardAudio(card) {
+            if (card.audio) {
+                const audio = new Audio(card.audio);
+                audio.play();
+            } else {
+                const synth = window.speechSynthesis;
+                synth.cancel();
+                const utterance = new SpeechSynthesisUtterance(card.label);
+                utterance.pitch = 1.3;
+                utterance.rate = 0.85;
+                synth.speak(utterance);
+            }
+        }
+
+        function nextCard() {
+            const count = (appData[activeCategory] || []).length;
+            if (count === 0) return;
+            currentIndex = (currentIndex + 1) % count;
+            renderCard();
+        }
+
+        function prevCard() {
+            const count = (appData[activeCategory] || []).length;
+            if (count === 0) return;
+            currentIndex = (currentIndex - 1 + count) % count;
+            renderCard();
+        }
+
+        function cycleCategory() {
+            const categories = Object.keys(appData);
+            if (categories.length <= 1) return;
+            
+            let currentIdx = categories.indexOf(activeCategory);
+            let nextIdx = (currentIdx + 1) % categories.length;
+            
+            activeCategory = categories[nextIdx];
+            currentIndex = 0;
+            
+            renderCard();
+            renderCategoryList();
+        }
+
+        function addNewCategory() {
+            const name = prompt("Topic name (e.g. Shapes):");
+            if (name && !appData[name]) {
+                appData[name] = [{ label: "New Card", media: "❓", type: "emoji", audio: null }];
+                activeCategory = name;
+                currentIndex = 0;
+                saveData();
+                renderCategoryList();
+                renderCard();
+            }
+        }
+
+        function addNewCard() {
+            if (!appData[activeCategory]) appData[activeCategory] = [];
+            appData[activeCategory].push({ label: "New Card", media: "➕", type: "emoji", audio: null });
+            currentIndex = appData[activeCategory].length - 1;
+            saveData();
+            renderCard();
+            document.getElementById('edit-controls').classList.remove('hidden');
+        }
+
+        function updateCardLabel(val) {
+            if (appData[activeCategory][currentIndex]) {
+                appData[activeCategory][currentIndex].label = val;
+                saveData();
+            }
+        }
+
+        function deleteCurrentCard() {
+            if (confirm("Delete this card?")) {
+                appData[activeCategory].splice(currentIndex, 1);
+                currentIndex = Math.max(0, currentIndex - 1);
+                saveData();
+                renderCard();
+                closeEditOverlay();
+            }
+        }
+
+        function triggerImageUpload() {
+            document.getElementById('image-input').click();
+        }
+
+        function processImage(input) {
+            if (input.files && input.files[0]) {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    appData[activeCategory][currentIndex].media = e.target.result;
+                    appData[activeCategory][currentIndex].type = 'image';
+                    saveData();
+                    renderCard();
+                };
+                reader.readAsDataURL(input.files[0]);
+            }
+        }
+
+        async function toggleRecording() {
+            const btn = document.getElementById('record-btn');
+            if (!isRecording) {
+                try {
+                    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                    mediaRecorder = new MediaRecorder(stream);
+                    audioChunks = [];
+                    mediaRecorder.ondataavailable = (e) => audioChunks.push(e.data);
+                    mediaRecorder.onstop = () => {
+                        const audioBlob = new Blob(audioChunks, { type: 'audio/wav' });
+                        const reader = new FileReader();
+                        reader.onload = (e) => {
+                            appData[activeCategory][currentIndex].audio = e.target.result;
+                            saveData();
+                            btn.innerHTML = "<span>✅</span> <span class='text-[10px]'>Saved</span>";
+                            setTimeout(() => btn.innerHTML = "<span class='text-xl'>🎤</span> <span class='text-[10px]'>Voice</span>", 1500);
+                        };
+                        reader.readAsDataURL(audioBlob);
+                    };
+                    mediaRecorder.start();
+                    isRecording = true;
+                    btn.innerHTML = "<span>🛑</span> <span class='text-[10px]'>Stop</span>";
+                    btn.classList.add('recording-pulse');
+                } catch (err) { alert("Enable mic access!"); }
+            } else {
+                mediaRecorder.stop();
+                isRecording = false;
+                btn.classList.remove('recording-pulse');
+            }
+        }
+
+        function saveData() {
+            localStorage.setItem('toddler_app_v2', JSON.stringify(appData));
+        }
+
+        function resetToDefaults() {
+            if (confirm("Reset everything? Your photos and recordings will be lost.")) {
+                localStorage.removeItem('toddler_app_v2');
+                appData = JSON.parse(JSON.stringify(defaultData));
+                activeCategory = "Animals";
+                currentIndex = 0;
+                renderCategoryList();
+                renderCard();
+            }
+        }
+
+        window.onload = () => {
+            renderCategoryList();
+            renderCard();
+        };
+    </script>
+</body>
+</html>
